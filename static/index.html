@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Pull Request Review Agent</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top"><div class="bar"><span class="mark" aria-hidden="true">&lt;/&gt;</span><span>PR Review Agent</span><span class="mode" id="mode">Read-only review</span></div></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Pull request review</h1>
+      <p>Inspect changed code, follow the agent’s tool calls, and copy findings for human review.</p>
+    </section>
+    <form id="review-form" class="panel controls">
+      <label for="url">Public GitHub pull request URL</label>
+      <div class="entry">
+        <input id="url" name="url" type="url" placeholder="https://github.com/owner/repo/pull/42" required autocomplete="off" spellcheck="false">
+        <button type="submit" class="primary">Review pull request</button>
+      </div>
+      <div class="options">
+        <fieldset><legend>Focus</legend><div class="focus">
+          <label><input type="radio" name="focus" value="Bugs" checked><span>Bugs</span></label>
+          <label><input type="radio" name="focus" value="Security"><span>Security</span></label>
+          <label><input type="radio" name="focus" value="Style"><span>Style</span></label>
+        </div></fieldset>
+        <div class="field"><label for="limit">Step limit</label><select id="limit" name="limit"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>
+      </div>
+      <div id="access" class="field access" hidden><label for="code">Review access code</label><input id="code" type="password" autocomplete="off"></div>
+      <p id="config-status" class="help" hidden></p>
+      <div class="samples"><label for="samples">Sample change</label><select id="samples" disabled></select><button id="sample-run" type="button" disabled>Run sample</button></div>
+    </form>
+    <div class="results-head"><h2>Review results</h2><span id="status" role="status">Ready</span></div>
+    <div class="results">
+      <section class="panel trace" aria-labelledby="trace-title"><h3 id="trace-title">Agent trace</h3><p id="trace-empty" class="empty">Tool calls appear here as the review runs.</p><ol id="steps" aria-live="polite"></ol></section>
+      <section class="panel findings" aria-labelledby="findings-title">
+        <div class="finding-head"><h3 id="findings-title">Findings <span id="count">0</span></h3><button id="download" hidden type="button">Download JSON</button></div>
+        <p id="finding-empty" class="empty">Start a review to see prioritized findings.</p>
+        <p id="copy-status" role="status" class="sr-only"></p><div id="finding-list"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
