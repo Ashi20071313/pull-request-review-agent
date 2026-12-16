@@ -6,6 +6,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from functools import partial
 from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -20,7 +21,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request_json(url, *, token=None, payload=None, timeout=12):
+def request_json(url, *, token=None, payload=None, timeout=12, service='GitHub'):
     headers = {'Accept': 'application/json', 'User-Agent': 'pr-review-agent'}
     if token:
         headers['Authorization'] = f'Bearer {token}'
@@ -32,7 +33,6 @@ def request_json(url, *, token=None, payload=None, timeout=12):
         with build_opener(NoRedirect()).open(Request(url, body, headers), timeout=timeout) as response:
             data = response.read(4_000_001)
     except HTTPError as error:
-        service = 'GitHub' if url.startswith(GitHub.api) else 'OpenAI'
         hints = {401: ' Check the server credentials.', 404: ' Verify the public PR URL or model name.',
                  429: ' The service rate limit was reached.'}
         raise ReviewError(f'{service} returned HTTP {error.code}.{hints.get(error.code, "")}') from None
@@ -275,11 +275,27 @@ Record justified findings with report_finding, one per call. The caller returns 
 so when finished respond with a short completion message. Each tool call consumes one step.'''
 
 
-def openai_model(messages, tools, timeout):
-    response = request_json('https://api.openai.com/v1/chat/completions', token=os.environ['OPENAI_API_KEY'],
-                            payload={'model': os.getenv('OPENAI_MODEL', 'gpt-4.1-mini'),
-                                     'messages': messages, 'tools': tools, 'parallel_tool_calls': False,
-                                     'max_completion_tokens': 650}, timeout=timeout)
+def configured_model():
+    if token := os.getenv('GROQ_API_KEY'):
+        return partial(chat_model, endpoint='https://api.groq.com/openai/v1/chat/completions', token=token,
+                       model=os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b'), service='Groq')
+    if token := os.getenv('OPENAI_API_KEY'):
+        return partial(chat_model, endpoint='https://api.openai.com/v1/chat/completions', token=token,
+                       model=os.getenv('OPENAI_MODEL', 'gpt-4.1-mini'), service='OpenAI')
+    return None
+
+
+def chat_model(messages, tools, timeout, *, endpoint, token, model, service):
+    parameters = {'model': model, 'messages': messages, 'tools': tools,
+                  'parallel_tool_calls': False, 'max_completion_tokens': 650}
+    if service == 'Groq':
+        # The dispatcher validates every call using the original schema.
+        parameters['tools'] = [{'type': tool['type'], 'function': {
+            key: value for key, value in tool['function'].items() if key != 'strict'}} for tool in tools]
+        parameters['max_completion_tokens'] = 1024
+        if model.startswith('openai/gpt-oss-'):
+            parameters['reasoning_effort'] = 'low'
+    response = request_json(endpoint, token=token, payload=parameters, timeout=timeout, service=service)
     choice = response['choices'][0]
     if choice['finish_reason'] not in {'stop', 'tool_calls'} or choice['message'].get('refusal'):
         raise ReviewError('The model did not complete its response.')

@@ -10,7 +10,7 @@ from socketserver import ThreadingMixIn
 from threading import BoundedSemaphore
 from wsgiref.simple_server import WSGIServer, make_server
 
-from reviewer import GitHub, Review, ReviewError, openai_model, review_events
+from reviewer import GitHub, Review, ReviewError, configured_model, review_events
 from samples import SAMPLES, demo_model
 
 
@@ -64,7 +64,7 @@ def application(environ, start):
         return respond(start, '200 OK', 'text/plain', b'ok\n')
     if method == 'GET' and path == '/api/config':
         return respond(start, '200 OK', 'application/json', json_line({
-            'live': bool(os.getenv('OPENAI_API_KEY')), 'protected': bool(os.getenv('REVIEW_ACCESS_CODE')),
+            'live': configured_model() is not None, 'protected': bool(os.getenv('REVIEW_ACCESS_CODE')),
             'samples': [{'id': item.slug, 'title': item.title} for item in SAMPLES],
         }), [('Cache-Control', 'no-store')])
     if method != 'POST' or path != '/api/review':
@@ -87,13 +87,14 @@ def application(environ, start):
                 raise ReviewError('Choose one of the available sample changes.')
             return stream(start, Review(sample), demo_model, focus, limit, 'Offline demo')
         github = GitHub(data.get('url'))
-        if not os.getenv('OPENAI_API_KEY'):
-            raise ReviewError('Live GitHub reviews require OPENAI_API_KEY on the server. Sample reviews are available.')
+        model = configured_model()
+        if model is None:
+            raise ReviewError('Set GROQ_API_KEY or OPENAI_API_KEY on the server for live reviews. Samples work without a key.')
         code = os.getenv('REVIEW_ACCESS_CODE')
         provided = environ.get('HTTP_X_REVIEW_ACCESS', '')
         if code and not hmac.compare_digest(provided.encode(), code.encode()):
             return respond(start, '403 Forbidden', 'application/json', json_line({'message': 'Invalid review access code.'}))
-        return stream(start, Review(github), openai_model, focus, limit, 'GitHub review')
+        return stream(start, Review(github), model, focus, limit, 'GitHub review')
     except (ValueError, ReviewError) as error:
         message = str(error) if isinstance(error, ReviewError) else 'Send a valid JSON review request.'
         return respond(start, '400 Bad Request', 'application/json', json_line({'message': message}))

@@ -96,7 +96,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(events[-1]['findings'][0]['line'], 2)
 
     def test_live_requires_credentials(self):
-        with patch.dict('os.environ', {'OPENAI_API_KEY': ''}):
+        with patch.dict('os.environ', {'OPENAI_API_KEY': '', 'GROQ_API_KEY': ''}):
             status, _, payload = self.request('/api/review', {'url': 'https://github.com/owner/repo/pull/1'})
         self.assertTrue(status.startswith('400'))
         self.assertIn('OPENAI_API_KEY', json.loads(payload)['message'])
@@ -105,6 +105,26 @@ class AppTests(unittest.TestCase):
         with patch.dict('os.environ', {'OPENAI_API_KEY': 'test', 'REVIEW_ACCESS_CODE': 'test'}):
             status, _, _ = self.request('/api/review', {'url': 'https://github.com/owner/repo/pull/1'})
         self.assertTrue(status.startswith('403'))
+
+    def test_groq_live_review_uses_existing_tools(self):
+        def reply(endpoint, *, token, payload, timeout, service):
+            self.assertEqual(endpoint, 'https://api.groq.com/openai/v1/chat/completions')
+            self.assertEqual((service, token, payload['model']), ('Groq', 'groq-test', 'openai/gpt-oss-120b'))
+            self.assertFalse(payload['parallel_tool_calls'])
+            self.assertTrue(all('strict' not in tool['function'] for tool in payload['tools']))
+            assistant = demo_model(payload['messages'], payload['tools'], timeout)
+            return {'choices': [{'finish_reason': 'tool_calls' if 'tool_calls' in assistant else 'stop',
+                                 'message': assistant}]}
+
+        with (patch.dict('os.environ', {'GROQ_API_KEY': 'groq-test', 'OPENAI_API_KEY': 'openai-test'}, clear=True),
+              patch('app.GitHub', return_value=SAMPLES[0]), patch('reviewer.request_json', side_effect=reply) as request):
+            _, _, config = self.request('/api/config')
+            self.assertTrue(json.loads(config)['live'])
+            status, _, payload = self.request('/api/review', {'url': 'https://github.com/owner/repo/pull/1'})
+        self.assertTrue(status.startswith('200'))
+        result = json.loads(payload.splitlines()[-1])
+        self.assertEqual((result['type'], result['steps'], result['findings'][0]['line']), ('done', 4, 2))
+        self.assertEqual(request.call_count, 5)
 
     def test_frontend_assets(self):
         for path in ['/', '/app.js', '/styles.css', '/healthz', '/api/config']:
