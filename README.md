@@ -2,6 +2,8 @@
 
 Paste a public GitHub pull request URL, choose a review focus and step limit, then watch the tool calls as they run. Findings include severity, changed file, added line, explanation and suggested fix. Copy individual findings for human review or download the results as JSON. The app performs read-only GitHub requests.
 
+[Open the hosted demo on Render](https://pull-request-review-agent.onrender.com/) and select **Run sample**. Live model reviews on the deployed service require an OpenAI API key configured in Render.
+
 ## Run locally
 
 Use Python 3.12 or newer. The app has no third-party Python dependencies.
@@ -34,15 +36,15 @@ python -m unittest -v
 python benchmark.py
 ```
 
-The offline benchmark matched **5 of 5 planted bugs** with **0 false positives**. A match requires the expected file, added line and bug signature. Each extra or unmatched finding counts as a false positive. These figures apply to the fixture simulator and AST linter. A live model evaluation has yet to be run.
+The AST linter with the deterministic tool caller matched **5 of 5 planted bugs** with **0 false positives**, both on local fixtures and on the five published GitHub diffs. A match requires the expected file, added line and bug signature. Each extra or unmatched finding counts as a false positive. A live model evaluation has yet to be run.
 
-| Sample branch | Planted problem | Location |
-| --- | --- | --- |
-| `sample/nullable-label` | Missing null check | `labels.py:2` |
-| `sample/unused-import` | Unused import | `totals.py:1` |
-| `sample/mutable-default` | Mutable function default | `collections_demo.py:1` |
-| `sample/duplicate-key` | Duplicate dictionary key | `colors.py:4` |
-| `sample/bare-except` | Overbroad exception handler | `counts.py:4` |
+| Sample branch | Planted problem | Location | GitHub PR |
+| --- | --- | --- | --- |
+| `sample/nullable-label` | Missing null check | `labels.py:2` | [#1](https://github.com/Ashi20071313/pull-request-review-agent/pull/1) |
+| `sample/unused-import` | Unused import | `totals.py:1` | [#3](https://github.com/Ashi20071313/pull-request-review-agent/pull/3) |
+| `sample/mutable-default` | Mutable function default | `collections_demo.py:1` | [#5](https://github.com/Ashi20071313/pull-request-review-agent/pull/5) |
+| `sample/duplicate-key` | Duplicate dictionary key | `colors.py:4` | [#4](https://github.com/Ashi20071313/pull-request-review-agent/pull/4) |
+| `sample/bare-except` | Overbroad exception handler | `counts.py:4` | [#2](https://github.com/Ashi20071313/pull-request-review-agent/pull/2) |
 
 The duplicate-key case substitutes for the assignment's planted SQL injection. The companion `pr-review-agent.bundle` contains `main` and five independent sample branches. Each branch changes the single fixture file listed above. Its `main` includes the app and the unmodified fixture files.
 
