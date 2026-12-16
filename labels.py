@@ -1,2 +1,2 @@
-def display_label(value: str):
-    return value
+def display_label(value: str | None):
+    return value.strip()
