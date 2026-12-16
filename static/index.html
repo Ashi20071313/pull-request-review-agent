@@ -5,21 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Pull Request Review Agent</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=2">
+  <script src="/app.js?v=2" defer></script>
 </head>
 <body>
-  <header class="top"><div class="bar"><span class="mark" aria-hidden="true">&lt;/&gt;</span><span>PR Review Agent</span><span class="mode" id="mode">Read-only review</span></div></header>
+  <header class="top"><div class="bar"><span class="mark" aria-hidden="true">&lt;/&gt;</span><span>PR Review Agent</span><span class="mode">Read-only GitHub access</span></div></header>
   <main>
     <section class="intro" aria-labelledby="title">
-      <h1 id="title">Pull request review</h1>
-      <p>Inspect changed code, follow the agent’s tool calls, and copy findings for human review.</p>
+      <div>
+        <h1 id="title">Pull request<br> review</h1>
+        <p>See what changed, follow the review as it runs, and get suggested fixes with line numbers.</p>
+      </div>
+      <ol class="workflow" aria-label="How the review works">
+        <li><span aria-hidden="true">±</span><div><strong>Read the diff</strong><small>Find the lines that changed</small></div></li>
+        <li><span aria-hidden="true">&lt;/&gt;</span><div><strong>Check the code</strong><small>Open files and run the linter</small></div></li>
+        <li><span aria-hidden="true">✓</span><div><strong>Record findings</strong><small>Prioritize issues and suggest fixes</small></div></li>
+      </ol>
     </section>
     <form id="review-form" class="panel controls">
-      <label for="url">Public GitHub pull request URL</label>
-      <div class="entry">
-        <input id="url" name="url" type="url" placeholder="https://github.com/owner/repo/pull/42" required autocomplete="off" spellcheck="false">
-        <button type="submit" class="primary">Review pull request</button>
+      <div class="review-inputs">
+        <section class="samples" aria-labelledby="demo-title">
+          <h2 id="demo-title">Try a sample</h2>
+          <p>Pick one of five example changes.</p>
+          <div class="entry">
+            <label for="samples" class="sr-only">Sample change</label>
+            <select id="samples" disabled></select>
+            <button id="sample-run" type="button" disabled>Run sample</button>
+          </div>
+        </section>
+        <section class="live" aria-labelledby="live-title">
+          <h2 id="live-title">Review a GitHub PR</h2>
+          <label for="url" class="sr-only">Public GitHub pull request URL</label>
+          <p id="config-status" class="help">Paste a public pull request URL.</p>
+          <div class="entry">
+            <input id="url" name="url" type="url" placeholder="https://github.com/owner/repo/pull/42" required autocomplete="off" spellcheck="false" aria-describedby="config-status">
+            <button type="submit" class="primary">Review PR</button>
+          </div>
+          <div id="access" class="field access" hidden><label for="code">Review access code</label><input id="code" type="password" autocomplete="off"></div>
+        </section>
       </div>
       <div class="options">
         <fieldset><legend>Focus</legend><div class="focus">
@@ -29,9 +52,6 @@
         </div></fieldset>
         <div class="field"><label for="limit">Step limit</label><select id="limit" name="limit"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>
       </div>
-      <div id="access" class="field access" hidden><label for="code">Review access code</label><input id="code" type="password" autocomplete="off"></div>
-      <p id="config-status" class="help" hidden></p>
-      <div class="samples"><label for="samples">Sample change</label><select id="samples" disabled></select><button id="sample-run" type="button" disabled>Run sample</button></div>
     </form>
     <div class="results-head"><h2>Review results</h2><span id="status" role="status">Ready</span></div>
     <div class="results">

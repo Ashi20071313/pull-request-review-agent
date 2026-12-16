@@ -51,10 +51,13 @@ function handle(event) {
     byId('trace-empty').hidden = true;
     const row = element('li', '');
     row.id = `step-${event.step}`;
+    row.dataset.state = 'running';
     row.append(element('code', event.tool), element('p', 'Running…'));
     steps.append(row);
   } else if (event.type === 'step_result') {
-    byId(`step-${event.step}`).querySelector('p').textContent = event.summary;
+    const row = byId(`step-${event.step}`);
+    row.dataset.state = 'finished';
+    row.querySelector('p').textContent = event.summary;
     if (event.finding && !findings.some((item) => JSON.stringify(item) === JSON.stringify(event.finding))) {
       findings.push(event.finding);
       findings.sort((a, b) => rank.indexOf(a.severity) - rank.indexOf(b.severity));
@@ -135,10 +138,8 @@ fetch('/api/config').then((response) => {
   sampleSelect.disabled = sampleRun.disabled = !config.samples.length;
   byId('access').hidden = !config.protected;
   if (!config.live) {
-    byId('config-status').textContent = 'Offline demo available. Live GitHub reviews require a model API key on the server.';
-    byId('config-status').hidden = false;
+    byId('config-status').textContent = 'Live reviews need an API key on the server.';
   }
 }).catch((error) => {
   byId('config-status').textContent = error.message;
-  byId('config-status').hidden = false;
 });
