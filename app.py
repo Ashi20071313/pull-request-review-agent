@@ -89,7 +89,7 @@ def application(environ, start):
         github = GitHub(data.get('url'))
         model = configured_model()
         if model is None:
-            raise ReviewError('Set GROQ_API_KEY or OPENAI_API_KEY on the server for live reviews. Samples work without a key.')
+            raise ReviewError('Set GEMINI_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY on the server for live reviews. Samples work without a key.')
         code = os.getenv('REVIEW_ACCESS_CODE')
         provided = environ.get('HTTP_X_REVIEW_ACCESS', '')
         if code and not hmac.compare_digest(provided.encode(), code.encode()):

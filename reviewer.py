@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from time import monotonic
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -23,7 +24,9 @@ class NoRedirect(HTTPRedirectHandler):
 
 def request_json(url, *, token=None, payload=None, timeout=12, service='GitHub'):
     headers = {'Accept': 'application/json', 'User-Agent': 'pr-review-agent'}
-    if token:
+    if token and service == 'Gemini':
+        headers['x-goog-api-key'] = token
+    elif token:
         headers['Authorization'] = f'Bearer {token}'
     body = None
     if payload is not None:
@@ -272,10 +275,13 @@ Call get_pr_diff first. Use get_file when context matters and run_linter on rele
 Prioritize clear regressions on added lines, in the requested focus. For security, explain the
 defect and mitigation only. Never generate exploit payloads, reproduction steps, or attack instructions.
 Record justified findings with report_finding, one per call. The caller returns recorded findings,
-so when finished respond with a short completion message. Each tool call consumes one step.'''
+so when finished respond with a short completion message. Choose at most one tool per turn.
+Each tool call consumes one step.'''
 
 
 def configured_model():
+    if token := os.getenv('GEMINI_API_KEY'):
+        return partial(gemini_model, token=token, model=os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite'))
     if token := os.getenv('GROQ_API_KEY'):
         return partial(chat_model, endpoint='https://api.groq.com/openai/v1/chat/completions', token=token,
                        model=os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b'), service='Groq')
@@ -283,6 +289,47 @@ def configured_model():
         return partial(chat_model, endpoint='https://api.openai.com/v1/chat/completions', token=token,
                        model=os.getenv('OPENAI_MODEL', 'gpt-4.1-mini'), service='OpenAI')
     return None
+
+
+def gemini_model(messages, tools, timeout, *, token, model):
+    contents = []
+    previous_calls = {}
+    for message in messages[1:]:
+        if message['role'] == 'assistant':
+            # Gemini requires the original content, including any thought signatures.
+            contents.append(message['gemini_content'])
+            previous_calls.update((call['id'], call['gemini_call']) for call in message['tool_calls'])
+        elif message['role'] == 'tool':
+            call = previous_calls[message['tool_call_id']]
+            result = {'name': call['name'], 'response': json.loads(message['content'])}
+            if call.get('id'):
+                result['id'] = call['id']
+            contents.append({'role': 'user', 'parts': [{'functionResponse': result}]})
+        else:
+            contents.append({'role': 'user', 'parts': [{'text': message['content']}]})
+    declarations = []
+    for tool in tools:
+        schema = tool['function']
+        declaration = {'name': schema['name'], 'description': schema['description']}
+        if schema['parameters']['properties']:
+            declaration['parametersJsonSchema'] = schema['parameters']
+        declarations.append(declaration)
+    calling = {'mode': 'ANY', 'allowedFunctionNames': ['get_pr_diff']} if len(contents) == 1 else {'mode': 'AUTO'}
+    payload = {'systemInstruction': {'parts': [{'text': messages[0]['content']}]}, 'contents': contents,
+               'tools': [{'functionDeclarations': declarations}], 'toolConfig': {'functionCallingConfig': calling},
+               'generationConfig': {'maxOutputTokens': 2048}}
+    endpoint = f'https://generativelanguage.googleapis.com/v1beta/models/{quote(model, safe="")}:generateContent'
+    response = request_json(endpoint, token=token, payload=payload, timeout=timeout, service='Gemini')
+    candidates = response.get('candidates') or []
+    if not candidates or candidates[0].get('finishReason', 'STOP') != 'STOP':
+        raise ReviewError('Gemini did not complete its response.')
+    content = candidates[0].get('content') or {}
+    calls = [part['functionCall'] for part in content.get('parts', []) if 'functionCall' in part]
+    return {'gemini_content': content, 'tool_calls': [
+        {'id': f'gemini_{len(messages)}_{index}', 'type': 'function', 'gemini_call': call,
+         'function': {'name': call['name'], 'arguments': json.dumps(call.get('args', {}))}}
+        for index, call in enumerate(calls)
+    ]}
 
 
 def chat_model(messages, tools, timeout, *, endpoint, token, model, service):
@@ -338,7 +385,10 @@ def review_events(review, model, focus='Bugs', limit=6):
         except (ReviewError, json.JSONDecodeError) as error:
             output = {'error': str(error)}
         count = step
-        messages.extend([{'role': 'assistant', 'content': assistant.get('content'), 'tool_calls': calls},
+        assistant_message = {'role': 'assistant', 'content': assistant.get('content'), 'tool_calls': calls}
+        if 'gemini_content' in assistant:
+            assistant_message['gemini_content'] = assistant['gemini_content']
+        messages.extend([assistant_message,
                          {'role': 'tool', 'tool_call_id': call['id'], 'content': json.dumps(output)}])
         event = {'type': 'step_result', **trace, 'summary': summarize(name, output)}
         if 'recorded' in output:

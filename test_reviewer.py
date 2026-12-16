@@ -96,7 +96,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(events[-1]['findings'][0]['line'], 2)
 
     def test_live_requires_credentials(self):
-        with patch.dict('os.environ', {'OPENAI_API_KEY': '', 'GROQ_API_KEY': ''}):
+        with patch.dict('os.environ', {'OPENAI_API_KEY': '', 'GROQ_API_KEY': '', 'GEMINI_API_KEY': ''}):
             status, _, payload = self.request('/api/review', {'url': 'https://github.com/owner/repo/pull/1'})
         self.assertTrue(status.startswith('400'))
         self.assertIn('OPENAI_API_KEY', json.loads(payload)['message'])
@@ -125,6 +125,27 @@ class AppTests(unittest.TestCase):
         result = json.loads(payload.splitlines()[-1])
         self.assertEqual((result['type'], result['steps'], result['findings'][0]['line']), ('done', 4, 2))
         self.assertEqual(request.call_count, 5)
+
+    def test_gemini_round_trip_preserves_tool_signature(self):
+        tool_turn = {'role': 'model', 'parts': [{'thoughtSignature': 'example-signature',
+                     'functionCall': {'id': 'call_1', 'name': 'get_pr_diff'}}]}
+        replies = [{'candidates': [{'finishReason': 'STOP', 'content': tool_turn}]},
+                   {'candidates': [{'finishReason': 'STOP', 'content': {
+                       'role': 'model', 'parts': [{'text': 'Review complete.'}]}}]}]
+        with (patch.dict('os.environ', {'GEMINI_API_KEY': 'gemini-test', 'GROQ_API_KEY': 'groq-test'}, clear=True),
+              patch('app.GitHub', return_value=SAMPLES[0]), patch('reviewer.request_json', side_effect=replies) as request):
+            status, _, stream = self.request('/api/review', {'url': 'https://github.com/owner/repo/pull/1'})
+        self.assertTrue(status.startswith('200'))
+        final = json.loads(stream.splitlines()[-1])
+        self.assertEqual((final['type'], final['steps']), ('done', 1))
+        first, second = request.call_args_list
+        self.assertTrue(first.args[0].endswith('/gemini-3.5-flash-lite:generateContent'))
+        self.assertEqual((first.kwargs['service'], first.kwargs['token']), ('Gemini', 'gemini-test'))
+        turns = second.kwargs['payload']['contents']
+        self.assertEqual(turns[1], tool_turn)
+        returned = turns[2]['parts'][0]['functionResponse']
+        self.assertEqual((returned['id'], returned['name'], returned['response']['files'][0]['path']),
+                         ('call_1', 'get_pr_diff', 'labels.py'))
 
     def test_frontend_assets(self):
         for path in ['/', '/app.js', '/styles.css', '/healthz', '/api/config']:

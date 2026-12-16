@@ -12,7 +12,7 @@ From the project folder, run this with Python 3.12 or newer. There are no packag
 python app.py
 ```
 
-Open [localhost:8000](http://localhost:8000/). For live PR reviews, create a [Groq API key](https://console.groq.com/keys) on its Free tier and set `GROQ_API_KEY` in the server environment. The default Groq model is `openai/gpt-oss-120b`. You can set `GROQ_MODEL` to use another tool-calling model. OpenAI is also supported through `OPENAI_API_KEY` and `OPENAI_MODEL`. If both keys are set, the app uses Groq.
+Open [localhost:8000](http://localhost:8000/). For live PR reviews, create a [Gemini API key](https://aistudio.google.com/api-keys) and set `GEMINI_API_KEY` in the server environment. The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to use a different tool-calling model. The app also supports `GROQ_API_KEY` with `GROQ_MODEL` and `OPENAI_API_KEY` with `OPENAI_MODEL`. If you set multiple keys, it tries the settings in that order and uses the first configured provider for the whole review.
 
 ## How a review runs
 
@@ -48,7 +48,7 @@ python benchmark.py
 
 ## Deploy
 
-On Render, create a Docker web service from `main` and set the health check path to `/healthz`. Add `GROQ_API_KEY` under **Environment** to enable live reviews with Groq. Set `REVIEW_ACCESS_CODE` to require a code before someone can use the live review endpoint. The built-in samples run without either setting.
+On Render, create a Docker web service from `main` and set the health check path to `/healthz`. Add `GEMINI_API_KEY` under **Environment** to enable live reviews with Gemini. Set `REVIEW_ACCESS_CODE` to require a code before someone can use the live review endpoint. The built-in samples run without either setting.
 
 To run the container locally, use these commands and open [localhost:8000](http://localhost:8000/).
 
