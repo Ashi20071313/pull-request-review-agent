@@ -71,6 +71,8 @@ h3 { font-size: 1rem; }
 .card p { margin: 9px 0; line-height: 1.4; }
 .fix { color: var(--muted); font-size: .92rem; }
 .card button, #download { min-height: 35px; }
+#download { display: inline-flex; align-items: center; padding: 5px 12px; border: 1px solid #c9cbdf; border-radius: 8px; background: white; color: inherit; font-size: .875rem; font-weight: 650; text-decoration: none; }
+#download:hover { background: #f1effc; }
 @media (max-width: 680px) {
   main, .bar { padding-inline: 15px; }
   .intro { margin-top: 30px; }

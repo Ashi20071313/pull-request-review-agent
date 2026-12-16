@@ -67,6 +67,7 @@ function handle(event) {
     byId('finding-empty').textContent = event.reason === 'step_limit'
       ? 'No findings were recorded before the step limit.' : 'No findings were recorded.';
     renderFindings();
+    download.href = `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(findings, null, 2))}`;
     download.hidden = false;
     return true;
   } else if (event.type === 'error') {
@@ -92,6 +93,7 @@ async function run(sample) {
   byId('trace-empty').hidden = false;
   byId('finding-empty').textContent = 'Findings appear here as the review runs.';
   download.hidden = true;
+  download.removeAttribute('href');
   renderFindings();
   let completed = false;
   try {
@@ -125,15 +127,6 @@ async function run(sample) {
 
 form.addEventListener('submit', (event) => { event.preventDefault(); run(null); });
 sampleRun.addEventListener('click', () => run(sampleSelect.value));
-download.addEventListener('click', () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(findings, null, 2)], {type: 'application/json'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'pr-findings.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
-
 fetch('/api/config').then((response) => {
   if (!response.ok) throw new Error('Could not load review settings.');
   return response.json();
