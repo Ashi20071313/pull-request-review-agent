@@ -1,2 +1,3 @@
-def collect(label):
-    return [label]
+def collect(label, labels=[]):
+    labels.append(label)
+    return labels
